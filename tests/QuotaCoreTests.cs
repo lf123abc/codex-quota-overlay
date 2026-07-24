@@ -28,6 +28,8 @@ internal static class QuotaCoreTests
         Run("settings preserve legacy custom alert levels", SettingsPreserveLegacyCustomThresholds);
         Run("settings can live beside the installed executable", SettingsPathUsesInstallDirectory);
         Run("presentation labels stale and expired data honestly", PresentationLabelsDataState);
+        Run("presentation maps exact quota band boundaries", PresentationMapsQuotaBandBoundaries);
+        Run("quota visual styles expose six labeled accessible colors", QuotaVisualStylesAreLabeledAndAccessible);
         Run("alert tracker notifies once per reset window", AlertTrackerNotifiesOnce);
         Run("alert tracker collapses multi-level drops to the most severe alert", AlertTrackerCollapsesMultiLevelDrops);
         Run("Codex process path matching is conservative", CodexProcessPathMatchingIsConservative);
@@ -299,6 +301,8 @@ internal static class QuotaCoreTests
             Assert.Equal(20, settings.AlertThresholds[2]);
             Assert.Equal(10, settings.AlertThresholds[3]);
             Assert.Equal(3, settings.AlertThresholds[4]);
+            Assert.True(
+                File.ReadAllText(path).Contains("\"SettingsVersion\":2"));
         }
         finally
         {
@@ -323,6 +327,8 @@ internal static class QuotaCoreTests
             Assert.Equal(60, settings.AlertThresholds[0]);
             Assert.Equal(25, settings.AlertThresholds[1]);
             Assert.Equal(8, settings.AlertThresholds[2]);
+            Assert.True(
+                File.ReadAllText(path).Contains("\"SettingsVersion\":2"));
         }
         finally
         {
@@ -355,6 +361,64 @@ internal static class QuotaCoreTests
             snapshot,
             DateTimeOffset.Parse("2035-01-01T00:00:00Z"));
         Assert.Equal("等待 Codex 刷新", expired.CountdownText);
+    }
+
+    private static void PresentationMapsQuotaBandBoundaries()
+    {
+        AssertSeverity(71.0, QuotaSeverity.Healthy);
+        AssertSeverity(70.0, QuotaSeverity.Good);
+        AssertSeverity(51.0, QuotaSeverity.Good);
+        AssertSeverity(50.0, QuotaSeverity.Moderate);
+        AssertSeverity(21.0, QuotaSeverity.Moderate);
+        AssertSeverity(20.0, QuotaSeverity.Warning);
+        AssertSeverity(11.0, QuotaSeverity.Warning);
+        AssertSeverity(10.0, QuotaSeverity.Critical);
+        AssertSeverity(4.0, QuotaSeverity.Critical);
+        AssertSeverity(3.0, QuotaSeverity.Emergency);
+        AssertSeverity(2.0, QuotaSeverity.Emergency);
+    }
+
+    private static void QuotaVisualStylesAreLabeledAndAccessible()
+    {
+        AssertVisualStyle(QuotaSeverity.Healthy, "充足", "额度充足", Color.FromArgb(19, 122, 68));
+        AssertVisualStyle(QuotaSeverity.Good, "良好", "额度良好", Color.FromArgb(15, 118, 110));
+        AssertVisualStyle(QuotaSeverity.Moderate, "尚可", "额度尚可", Color.FromArgb(138, 101, 0));
+        AssertVisualStyle(QuotaSeverity.Warning, "注意", "注意额度", Color.FromArgb(161, 92, 0));
+        AssertVisualStyle(QuotaSeverity.Critical, "紧张", "额度紧张", Color.FromArgb(180, 35, 24));
+        AssertVisualStyle(QuotaSeverity.Emergency, "告急", "额度告急", Color.FromArgb(127, 29, 29));
+    }
+
+    private static void AssertSeverity(double remainingPercent, QuotaSeverity expected)
+    {
+        string json = string.Format(
+            System.Globalization.CultureInfo.InvariantCulture,
+            "{{\"id\":3,\"result\":{{\"rateLimits\":{{\"secondary\":{{\"usedPercent\":{0},\"windowDurationMins\":10080,\"resetsAt\":1985400000}}}}}}}}",
+            100.0 - remainingPercent);
+        QuotaSnapshot snapshot;
+        Assert.True(AppServerProtocol.TryParseRateLimitsResponse(
+            json,
+            DateTimeOffset.Parse("2026-07-24T01:00:00Z"),
+            out snapshot));
+
+        QuotaDisplayModel display = QuotaPresentation.Create(
+            snapshot,
+            DateTimeOffset.Parse("2026-07-24T01:00:01Z"));
+
+        Assert.Equal(expected, display.Severity);
+    }
+
+    private static void AssertVisualStyle(
+        QuotaSeverity severity,
+        string compactText,
+        string detailText,
+        Color color)
+    {
+        QuotaVisualStyle style = QuotaVisualStyles.Resolve(severity);
+
+        Assert.Equal(compactText, style.CompactText);
+        Assert.Equal(detailText, style.DetailText);
+        Assert.Equal(color, style.Accent);
+        Assert.True(ContrastRatio(style.Accent, OverlayPalette.Surface) >= 4.5);
     }
 
     private static void AlertTrackerNotifiesOnce()
@@ -493,8 +557,11 @@ internal static class QuotaCoreTests
         Assert.True(ContrastRatio(OverlayPalette.PrimaryText, OverlayPalette.InsetSurface) >= 4.5);
         Assert.True(ContrastRatio(OverlayPalette.Brand, OverlayPalette.Surface) >= 4.5);
         Assert.True(ContrastRatio(OverlayPalette.Healthy, OverlayPalette.Surface) >= 4.5);
+        Assert.True(ContrastRatio(OverlayPalette.Good, OverlayPalette.Surface) >= 4.5);
+        Assert.True(ContrastRatio(OverlayPalette.Moderate, OverlayPalette.Surface) >= 4.5);
         Assert.True(ContrastRatio(OverlayPalette.Warning, OverlayPalette.Surface) >= 4.5);
         Assert.True(ContrastRatio(OverlayPalette.Critical, OverlayPalette.Surface) >= 4.5);
+        Assert.True(ContrastRatio(OverlayPalette.Emergency, OverlayPalette.Surface) >= 4.5);
     }
 
     private static void ModernWhiteThemeUsesLayeredSurface()

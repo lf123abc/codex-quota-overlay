@@ -26,7 +26,7 @@ namespace CodexQuotaOverlay
                 AutoSize = false,
                 Location = new Point(16, 16),
                 Size = new Size(308, 42),
-                Text = "输入 1–99 的百分比，用英文逗号分隔。\r\n例如：20,10,5"
+                Text = "输入 1–99 的百分比，用英文逗号分隔。\r\n例如：70,50,20,10,3"
             };
             _input = new TextBox
             {

@@ -389,7 +389,7 @@ namespace CodexQuotaOverlay
                 5000,
                 "Codex 一周额度提醒",
                 string.Format(
-                    "一周剩余额度已低于 {0}%（当前 {1:0.#}%）。",
+                    "一周剩余额度已达到或低于 {0}%（当前 {1:0.#}%）。",
                     threshold,
                     weekly.RemainingPercent),
                 ToolTipIcon.Warning);

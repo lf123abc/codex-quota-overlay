@@ -98,7 +98,21 @@ namespace CodexQuotaOverlay
                     new JavaScriptSerializer().Deserialize<AppSettings>(json);
                 if (settings == null)
                     return AppSettings.CreateDefault();
+                int loadedSettingsVersion = settings.SettingsVersion;
                 settings.Normalize();
+                if (loadedSettingsVersion < AppSettings.CurrentSettingsVersion)
+                {
+                    try
+                    {
+                        Save(path, settings);
+                    }
+                    catch (IOException)
+                    {
+                    }
+                    catch (UnauthorizedAccessException)
+                    {
+                    }
+                }
                 return settings;
             }
             catch (Exception)
