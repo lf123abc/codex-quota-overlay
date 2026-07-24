@@ -49,14 +49,37 @@ namespace CodexQuotaOverlay
         public string PlanType { get; set; }
         public string LimitId { get; set; }
         public string Status { get; set; }
+        public int? AvailableResetCredits { get; set; }
 
         public QuotaWindow EffectiveWindow
         {
             get
             {
+                QuotaWindow weekly = WeeklyWindow;
+                if (weekly != null)
+                    return weekly;
                 return Windows
                     .OrderByDescending(window => window.UsedPercent)
                     .ThenBy(window => window.ResetsAt)
+                    .FirstOrDefault();
+            }
+        }
+
+        public QuotaWindow WeeklyWindow
+        {
+            get
+            {
+                const int oneWeekMinutes = 7 * 24 * 60;
+                const int toleranceMinutes = 24 * 60;
+                return Windows
+                    .Where(window =>
+                        Math.Abs(window.WindowMinutes - oneWeekMinutes) <= toleranceMinutes)
+                    .OrderBy(window =>
+                        string.Equals(
+                            window.Name,
+                            "secondary",
+                            StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                    .ThenBy(window => Math.Abs(window.WindowMinutes - oneWeekMinutes))
                     .FirstOrDefault();
             }
         }

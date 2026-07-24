@@ -37,4 +37,9 @@ if ($LASTEXITCODE -ne 0) {
     exit $LASTEXITCODE
 }
 
+& (Join-Path $projectRoot "tests\InstallerTests.ps1") -BuiltExe $output
+if ($LASTEXITCODE -ne 0) {
+    exit $LASTEXITCODE
+}
+
 Write-Output "Built $output"

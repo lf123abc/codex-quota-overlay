@@ -23,6 +23,7 @@ internal static class QuotaCoreTests
         Run("scanner ignores partial trailing writes", ScannerIgnoresPartialTrailingWrite);
         Run("scanner releases session files", ScannerReleasesFiles);
         Run("settings round trip without external dependencies", SettingsRoundTrip);
+        Run("settings can live beside the installed executable", SettingsPathUsesInstallDirectory);
         Run("presentation labels stale and expired data honestly", PresentationLabelsDataState);
         Run("alert tracker notifies once per reset window", AlertTrackerNotifiesOnce);
         Run("Codex process path matching is conservative", CodexProcessPathMatchingIsConservative);
@@ -30,9 +31,39 @@ internal static class QuotaCoreTests
         Run("session watcher reports writes within two seconds", SessionWatcherReportsWritesPromptly);
         Run("session watcher refreshes while a log is still streaming", SessionWatcherRefreshesDuringContinuousWrites);
         Run("white theme palette keeps text readable", WhiteThemePaletteKeepsTextReadable);
+        Run("modern white theme uses a softer layered surface", ModernWhiteThemeUsesLayeredSurface);
         Run("periodic fallback refresh is due once per minute", PeriodicFallbackRefreshIsDueOncePerMinute);
         Run("parser rejects non-finite percentages", ParserRejectsNonFinitePercentages);
         Run("settings reject oversized files", SettingsRejectOversizedFiles);
+        Run("app-server parser reads the current account", AppServerParserReadsAccount);
+        Run("app-server parser selects the secondary weekly window", AppServerParserSelectsSecondaryWeeklyWindow);
+        Run("app-server parser reads remaining reset credits", AppServerParserReadsRemainingResetCredits);
+        Run("app-server parser rejects invalid reset credits", AppServerParserRejectsInvalidResetCredits);
+        Run("app-server parser accepts a primary weekly window", AppServerParserAcceptsPrimaryWeeklyWindow);
+        Run("app-server parser never treats a short window as weekly", AppServerParserRejectsShortOnlyWindow);
+        Run("app-server parser rejects partial and oversized messages", AppServerParserRejectsUnsafeMessages);
+        Run("account email is masked without exposing the address", AccountEmailIsMasked);
+        Run("weekly presentation never shows the short quota", WeeklyPresentationNeverShowsShortQuota);
+        Run("app-server requests follow the documented handshake", AppServerRequestsFollowHandshake);
+        Run("bounded JSONL reader rejects oversized lines and continues", BoundedJsonlReaderRejectsOversizedLine);
+        Run("Codex executable is resolved beside ChatGPT", CodexExecutableIsResolvedBesideChatGpt);
+        Run("Codex executable locator selects the newest trusted cache", CodexExecutableLocatorSelectsNewestTrustedCache);
+        Run("app-server notifications are classified safely", AppServerNotificationsAreClassified);
+        Run("runtime state clears quota before accepting a new account", RuntimeStateClearsQuotaOnAccountChange);
+        Run("presentation distinguishes loading signed-out and unavailable", PresentationDistinguishesInterfaceStates);
+        Run("expanded presentation shows the full account reset credits and sentence-case plan", ExpandedPresentationShowsAccountAndResetCredits);
+        Run("copied status keeps the account masked", CopiedStatusKeepsAccountMasked);
+        Run("auth watcher reports account file changes", AuthWatcherReportsAccountFileChanges);
+        Run("expanded overlay grows inward at screen edges", ExpandedOverlayGrowsInwardAtEdges);
+        Run("expanded overlay keeps its origin when space is available", ExpandedOverlayKeepsOriginWithSpace);
+        Run("overlay drag tracker moves from child control gestures", OverlayDragTrackerMovesFromChildControls);
+        Run("combo launcher exits five seconds after ChatGPT closes", ComboLauncherUsesFiveSecondExitGrace);
+        Run("out-of-order app-server responses keep the weekly quota", OutOfOrderResponsesKeepWeeklyQuota);
+        Run("app-server refresh waits for the current account before quota", AppServerRefreshWaitsForAccountBeforeQuota);
+        Run("app-server refresh rejects stale responses after timeout", AppServerRefreshRejectsStaleResponsesAfterTimeout);
+        Run("same-account refresh failure labels the retained quota as previous data", SameAccountFailureLabelsRetainedQuota);
+        Run("app-server reports an abnormal child process exit", AppServerReportsChildProcessExit);
+        Run("app-server represents a null account as signed out", AppServerNullAccountIsSignedOut);
 
         Console.WriteLine();
         Console.WriteLine("Passed: {0}; Failed: {1}", _passed, _failed);
@@ -231,17 +262,25 @@ internal static class QuotaCoreTests
         }
     }
 
+    private static void SettingsPathUsesInstallDirectory()
+    {
+        Assert.Equal(
+            @"D:\ChatGPT Quota Overlay\settings.json",
+            SettingsStore.PathForInstallDirectory(
+                @"D:\ChatGPT Quota Overlay"));
+    }
+
     private static void PresentationLabelsDataState()
     {
         QuotaSnapshot snapshot;
         Assert.True(QuotaParser.TryParseEventLine(
-            "{\"timestamp\":\"2026-07-23T02:49:00Z\",\"type\":\"event_msg\",\"payload\":{\"rate_limits\":{\"primary\":{\"used_percent\":45,\"window_minutes\":60,\"resets_at\":1984800000}}}}",
+            "{\"timestamp\":\"2026-07-23T02:49:00Z\",\"type\":\"event_msg\",\"payload\":{\"rate_limits\":{\"primary\":{\"used_percent\":45,\"window_minutes\":10080,\"resets_at\":1984800000}}}}",
             out snapshot));
 
         QuotaDisplayModel stale = QuotaPresentation.Create(
             snapshot,
             DateTimeOffset.Parse("2026-07-23T03:20:00Z"));
-        Assert.Equal("剩余 55%", stale.Headline);
+        Assert.Equal("本周剩余 55%", stale.Headline);
         Assert.True(stale.StatusText.StartsWith("上次数据"));
 
         QuotaDisplayModel expired = QuotaPresentation.Create(
@@ -368,12 +407,27 @@ internal static class QuotaCoreTests
 
     private static void WhiteThemePaletteKeepsTextReadable()
     {
-        Assert.Equal(Color.White, OverlayPalette.Surface);
+        Assert.Equal(Color.White, OverlayPalette.ElevatedSurface);
         Assert.True(ContrastRatio(OverlayPalette.PrimaryText, OverlayPalette.Surface) >= 4.5);
         Assert.True(ContrastRatio(OverlayPalette.SecondaryText, OverlayPalette.Surface) >= 4.5);
+        Assert.True(ContrastRatio(OverlayPalette.PrimaryText, OverlayPalette.InsetSurface) >= 4.5);
+        Assert.True(ContrastRatio(OverlayPalette.Brand, OverlayPalette.Surface) >= 4.5);
         Assert.True(ContrastRatio(OverlayPalette.Healthy, OverlayPalette.Surface) >= 4.5);
         Assert.True(ContrastRatio(OverlayPalette.Warning, OverlayPalette.Surface) >= 4.5);
         Assert.True(ContrastRatio(OverlayPalette.Critical, OverlayPalette.Surface) >= 4.5);
+    }
+
+    private static void ModernWhiteThemeUsesLayeredSurface()
+    {
+        Assert.Equal(Color.FromArgb(250, 250, 252), OverlayPalette.Surface);
+        Assert.Equal(Color.FromArgb(24, 24, 27), OverlayPalette.PrimaryText);
+        Assert.Equal(Color.FromArgb(224, 225, 231), OverlayPalette.Border);
+        Assert.Equal(new Size(144, 136), OverlayVisualMetrics.CompactSize);
+        Assert.Equal(new Size(344, 344), OverlayVisualMetrics.ExpandedSize);
+        Assert.True(OverlayVisualMetrics.ContentInset >= 14);
+        Assert.True(
+            OverlayVisualMetrics.CompactCornerRadius <
+            OverlayVisualMetrics.CompactSize.Height / 2);
     }
 
     private static double ContrastRatio(Color first, Color second)
@@ -429,6 +483,539 @@ internal static class QuotaCoreTests
         {
             Directory.Delete(root, true);
         }
+    }
+
+    private static void AppServerParserReadsAccount()
+    {
+        AccountInfo account;
+        bool ok = AppServerProtocol.TryParseAccountResponse(
+            "{\"id\":2,\"result\":{\"account\":{\"type\":\"chatgpt\",\"email\":\"person@example.com\",\"planType\":\"pro\"},\"requiresOpenaiAuth\":true}}",
+            out account);
+
+        Assert.True(ok);
+        Assert.Equal("chatgpt", account.Type);
+        Assert.Equal("pro", account.PlanType);
+        Assert.Equal("p***@example.com", account.MaskedEmail);
+    }
+
+    private static void AppServerParserSelectsSecondaryWeeklyWindow()
+    {
+        QuotaSnapshot snapshot;
+        bool ok = AppServerProtocol.TryParseRateLimitsResponse(
+            "{\"id\":3,\"result\":{\"rateLimits\":{\"primary\":{\"usedPercent\":80,\"windowDurationMins\":300,\"resetsAt\":1784800000},\"secondary\":{\"usedPercent\":25,\"windowDurationMins\":10080,\"resetsAt\":1785400000},\"rateLimitReachedType\":null}}}",
+            DateTimeOffset.Parse("2026-07-24T01:00:00Z"),
+            out snapshot);
+
+        Assert.True(ok);
+        Assert.NotNull(snapshot.WeeklyWindow);
+        Assert.Equal(75.0, snapshot.WeeklyWindow.RemainingPercent, 0.001);
+        Assert.Equal("secondary", snapshot.WeeklyWindow.Name);
+    }
+
+    private static void AppServerParserReadsRemainingResetCredits()
+    {
+        QuotaSnapshot snapshot;
+        bool ok = AppServerProtocol.TryParseRateLimitsResponse(
+            "{\"id\":3,\"result\":{\"rateLimits\":{\"secondary\":{\"usedPercent\":25,\"windowDurationMins\":10080,\"resetsAt\":1785400000}},\"rateLimitResetCredits\":{\"availableCount\":3}}}",
+            DateTimeOffset.Parse("2026-07-24T01:00:00Z"),
+            out snapshot);
+
+        Assert.True(ok);
+        Assert.Equal((int?)3, snapshot.AvailableResetCredits);
+    }
+
+    private static void AppServerParserRejectsInvalidResetCredits()
+    {
+        QuotaSnapshot negative;
+        QuotaSnapshot fractional;
+        Assert.True(AppServerProtocol.TryParseRateLimitsResponse(
+            "{\"id\":3,\"result\":{\"rateLimits\":{\"secondary\":{\"usedPercent\":25,\"windowDurationMins\":10080,\"resetsAt\":1785400000}},\"rateLimitResetCredits\":{\"availableCount\":-1}}}",
+            DateTimeOffset.Parse("2026-07-24T01:00:00Z"),
+            out negative));
+        Assert.True(AppServerProtocol.TryParseRateLimitsResponse(
+            "{\"id\":3,\"result\":{\"rateLimits\":{\"secondary\":{\"usedPercent\":25,\"windowDurationMins\":10080,\"resetsAt\":1785400000}},\"rateLimitResetCredits\":{\"availableCount\":1.5}}}",
+            DateTimeOffset.Parse("2026-07-24T01:00:00Z"),
+            out fractional));
+
+        Assert.Equal(null, negative.AvailableResetCredits);
+        Assert.Equal(null, fractional.AvailableResetCredits);
+    }
+
+    private static void AppServerParserAcceptsPrimaryWeeklyWindow()
+    {
+        QuotaSnapshot snapshot;
+        bool ok = AppServerProtocol.TryParseRateLimitsResponse(
+            "{\"id\":3,\"result\":{\"rateLimits\":{\"primary\":{\"usedPercent\":40,\"windowDurationMins\":10080,\"resetsAt\":1785400000},\"secondary\":null}}}",
+            DateTimeOffset.Parse("2026-07-24T01:00:00Z"),
+            out snapshot);
+
+        Assert.True(ok);
+        Assert.NotNull(snapshot.WeeklyWindow);
+        Assert.Equal(60.0, snapshot.WeeklyWindow.RemainingPercent, 0.001);
+    }
+
+    private static void AppServerParserRejectsShortOnlyWindow()
+    {
+        QuotaSnapshot snapshot;
+        bool ok = AppServerProtocol.TryParseRateLimitsResponse(
+            "{\"id\":3,\"result\":{\"rateLimits\":{\"primary\":{\"usedPercent\":40,\"windowDurationMins\":300,\"resetsAt\":1785400000},\"secondary\":null}}}",
+            DateTimeOffset.Parse("2026-07-24T01:00:00Z"),
+            out snapshot);
+
+        Assert.True(ok);
+        Assert.Equal(null, snapshot.WeeklyWindow);
+        Assert.Equal(1, snapshot.Windows.Count);
+    }
+
+    private static void AppServerParserRejectsUnsafeMessages()
+    {
+        AccountInfo account;
+        QuotaSnapshot snapshot;
+        Assert.False(AppServerProtocol.TryParseAccountResponse(
+            "{\"id\":2,\"result\":{\"account\":",
+            out account));
+        Assert.False(AppServerProtocol.TryParseRateLimitsResponse(
+            new string(' ', AppServerProtocol.MaxMessageCharacters + 1),
+            DateTimeOffset.UtcNow,
+            out snapshot));
+    }
+
+    private static void AccountEmailIsMasked()
+    {
+        Assert.Equal("a***@example.com", AccountInfo.MaskEmail("alice@example.com"));
+        Assert.Equal("***", AccountInfo.MaskEmail("not-an-email"));
+        Assert.Equal("—", AccountInfo.MaskEmail(""));
+    }
+
+    private static void WeeklyPresentationNeverShowsShortQuota()
+    {
+        QuotaSnapshot snapshot;
+        Assert.True(AppServerProtocol.TryParseRateLimitsResponse(
+            "{\"id\":3,\"result\":{\"rateLimits\":{\"primary\":{\"usedPercent\":99,\"windowDurationMins\":300,\"resetsAt\":1984800000},\"secondary\":{\"usedPercent\":20,\"windowDurationMins\":10080,\"resetsAt\":1985400000}}}}",
+            DateTimeOffset.Parse("2026-07-24T01:00:00Z"),
+            out snapshot));
+
+        QuotaDisplayModel display = QuotaPresentation.Create(
+            snapshot,
+            DateTimeOffset.Parse("2026-07-24T01:00:01Z"));
+
+        Assert.Equal("本周剩余 80%", display.Headline);
+        Assert.Equal(80.0, display.Percent, 0.001);
+    }
+
+    private static void AppServerRequestsFollowHandshake()
+    {
+        string initialize = AppServerProtocol.CreateInitializeRequest(1, "1.1.4");
+        string initialized = AppServerProtocol.CreateInitializedNotification();
+        string account = AppServerProtocol.CreateAccountReadRequest(2);
+        string limits = AppServerProtocol.CreateRateLimitsReadRequest(3);
+
+        Assert.True(initialize.Contains("\"method\":\"initialize\""));
+        Assert.True(initialize.Contains("\"name\":\"codex_quota_overlay\""));
+        Assert.True(initialize.Contains("\"version\":\"1.1.4\""));
+        Assert.True(initialized.Contains("\"method\":\"initialized\""));
+        Assert.True(account.Contains("\"method\":\"account/read\""));
+        Assert.True(account.Contains("\"refreshToken\":false"));
+        Assert.True(limits.Contains("\"method\":\"account/rateLimits/read\""));
+        Assert.Equal(1, AppServerProtocol.GetResponseId(
+            "{\"id\":1,\"result\":{\"userAgent\":\"Codex\"}}"));
+    }
+
+    private static void BoundedJsonlReaderRejectsOversizedLine()
+    {
+        string input = new string('x', 12) + "\n{\"id\":1}\n";
+        using (StringReader reader = new StringReader(input))
+        {
+            string line;
+            bool overflow;
+            Assert.True(BoundedJsonLineReader.TryReadLine(reader, 8, out line, out overflow));
+            Assert.True(overflow);
+            Assert.Equal(null, line);
+            Assert.True(BoundedJsonLineReader.TryReadLine(reader, 8, out line, out overflow));
+            Assert.False(overflow);
+            Assert.Equal("{\"id\":1}", line);
+        }
+    }
+
+    private static void CodexExecutableIsResolvedBesideChatGpt()
+    {
+        string chatGpt =
+            @"C:\Program Files\WindowsApps\OpenAI.Codex_1.2.3.0_x64__publisher\app\ChatGPT.exe";
+        string expected =
+            @"C:\Program Files\WindowsApps\OpenAI.Codex_1.2.3.0_x64__publisher\app\resources\codex.exe";
+
+        Assert.Equal(expected, CodexExecutableLocator.FromChatGptExecutable(chatGpt));
+        Assert.Equal(null, CodexExecutableLocator.FromChatGptExecutable(
+            @"C:\Tools\ChatGPT.exe"));
+    }
+
+    private static void CodexExecutableLocatorSelectsNewestTrustedCache()
+    {
+        string root = CreateTempDirectory();
+        try
+        {
+            string oldDirectory = Path.Combine(root, "old");
+            string rejectedDirectory = Path.Combine(root, "rejected");
+            string currentDirectory = Path.Combine(root, "current");
+            Directory.CreateDirectory(oldDirectory);
+            Directory.CreateDirectory(rejectedDirectory);
+            Directory.CreateDirectory(currentDirectory);
+
+            string oldCandidate = Path.Combine(oldDirectory, "codex.exe");
+            string rejectedCandidate = Path.Combine(rejectedDirectory, "codex.exe");
+            string currentCandidate = Path.Combine(currentDirectory, "codex.exe");
+            File.WriteAllText(oldCandidate, "old");
+            File.WriteAllText(rejectedCandidate, "rejected");
+            File.WriteAllText(currentCandidate, "current");
+            File.SetLastWriteTimeUtc(
+                oldCandidate,
+                DateTime.Parse("2026-07-24T01:00:00Z").ToUniversalTime());
+            File.SetLastWriteTimeUtc(
+                rejectedCandidate,
+                DateTime.Parse("2026-07-24T03:00:00Z").ToUniversalTime());
+            File.SetLastWriteTimeUtc(
+                currentCandidate,
+                DateTime.Parse("2026-07-24T02:00:00Z").ToUniversalTime());
+
+            string selected = CodexExecutableLocator.FindNewestCachedExecutable(
+                root,
+                delegate(string path)
+                {
+                    return !string.Equals(
+                        path,
+                        rejectedCandidate,
+                        StringComparison.OrdinalIgnoreCase);
+                });
+
+            Assert.Equal(currentCandidate, selected);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    private static void AppServerNotificationsAreClassified()
+    {
+        Assert.True(AppServerProtocol.IsAccountUpdatedNotification(
+            "{\"method\":\"account/updated\",\"params\":{\"authMode\":\"chatgpt\",\"planType\":\"pro\"}}"));
+        Assert.True(AppServerProtocol.IsRateLimitsUpdatedNotification(
+            "{\"method\":\"account/rateLimits/updated\",\"params\":{\"rateLimits\":{}}}"));
+        Assert.False(AppServerProtocol.IsRateLimitsUpdatedNotification(
+            "{\"method\":\"thread/started\",\"params\":{}}"));
+    }
+
+    private static void RuntimeStateClearsQuotaOnAccountChange()
+    {
+        QuotaRuntimeState state = new QuotaRuntimeState();
+        state.AcceptAccount(new AccountInfo
+        {
+            Type = "chatgpt",
+            Email = "first@example.com",
+            PlanType = "plus"
+        });
+
+        QuotaSnapshot first;
+        Assert.True(AppServerProtocol.TryParseRateLimitsResponse(
+            "{\"id\":3,\"result\":{\"rateLimits\":{\"secondary\":{\"usedPercent\":30,\"windowDurationMins\":10080,\"resetsAt\":1985400000}}}}",
+            DateTimeOffset.UtcNow,
+            out first));
+        state.AcceptSnapshot(first);
+        Assert.NotNull(state.Snapshot);
+
+        bool changed = state.AcceptAccount(new AccountInfo
+        {
+            Type = "chatgpt",
+            Email = "second@example.com",
+            PlanType = "pro"
+        });
+
+        Assert.True(changed);
+        Assert.Equal(null, state.Snapshot);
+        Assert.Equal(QuotaInterfaceState.Loading, state.InterfaceState);
+        Assert.Equal("s***@example.com", state.Account.MaskedEmail);
+    }
+
+    private static void PresentationDistinguishesInterfaceStates()
+    {
+        QuotaDisplayModel loading = QuotaPresentation.Create(
+            null,
+            DateTimeOffset.Now,
+            null,
+            QuotaInterfaceState.Loading,
+            null);
+        QuotaDisplayModel signedOut = QuotaPresentation.Create(
+            null,
+            DateTimeOffset.Now,
+            null,
+            QuotaInterfaceState.SignedOut,
+            null);
+        QuotaDisplayModel unavailable = QuotaPresentation.Create(
+            null,
+            DateTimeOffset.Now,
+            null,
+            QuotaInterfaceState.Unavailable,
+            "连接失败");
+
+        Assert.Equal("正在读取", loading.Headline);
+        Assert.Equal("尚未登录", signedOut.Headline);
+        Assert.Equal("请先登录 Chatgpt", signedOut.CountdownText);
+        Assert.Equal("接口不可用", unavailable.Headline);
+        Assert.True(unavailable.StatusText.Contains("连接失败"));
+    }
+
+    private static void ExpandedPresentationShowsAccountAndResetCredits()
+    {
+        QuotaSnapshot snapshot;
+        Assert.True(AppServerProtocol.TryParseRateLimitsResponse(
+            "{\"id\":3,\"result\":{\"rateLimits\":{\"secondary\":{\"usedPercent\":25,\"windowDurationMins\":10080,\"resetsAt\":1985400000}},\"rateLimitResetCredits\":{\"availableCount\":3}}}",
+            DateTimeOffset.Parse("2026-07-24T01:00:00Z"),
+            out snapshot));
+
+        QuotaDisplayModel display = QuotaPresentation.Create(
+            snapshot,
+            DateTimeOffset.Parse("2026-07-24T01:00:05Z"),
+            new AccountInfo
+            {
+                Type = "chatgpt",
+                Email = "Person.Long+Codex@Example.COM",
+                PlanType = "PLUS"
+            },
+            QuotaInterfaceState.Ready,
+            null);
+
+        Assert.Equal("Person.Long+Codex@Example.COM", display.AccountText);
+        Assert.Equal("Plus", display.PlanText);
+        Assert.Equal("3 次", display.ResetCreditsText);
+    }
+
+    private static void CopiedStatusKeepsAccountMasked()
+    {
+        AccountInfo account = new AccountInfo
+        {
+            Email = "Person.Long+Codex@Example.COM"
+        };
+
+        Assert.Equal(
+            "P***@Example.COM",
+            QuotaPresentation.FormatAccountForCopy(account));
+    }
+
+    private static void AuthWatcherReportsAccountFileChanges()
+    {
+        string root = CreateTempDirectory();
+        try
+        {
+            using (AutoResetEvent changed = new AutoResetEvent(false))
+            using (AuthStateWatcher watcher = new AuthStateWatcher(
+                Path.Combine(root, "auth.json"),
+                delegate { changed.Set(); }))
+            {
+                watcher.Start();
+                File.WriteAllText(
+                    Path.Combine(root, "auth.json"),
+                    "{\"test\":true}");
+                Assert.True(changed.WaitOne(TimeSpan.FromSeconds(2)));
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    private static void ExpandedOverlayGrowsInwardAtEdges()
+    {
+        Rectangle compact = new Rectangle(1788, 948, 132, 132);
+        Rectangle working = new Rectangle(0, 0, 1920, 1080);
+        bool anchorRight;
+        bool anchorBottom;
+
+        Rectangle expanded = OverlayExpansionPolicy.CalculateExpandedBounds(
+            compact,
+            new Size(320, 308),
+            working,
+            out anchorRight,
+            out anchorBottom);
+
+        Assert.Equal(new Rectangle(1600, 772, 320, 308), expanded);
+        Assert.True(anchorRight);
+        Assert.True(anchorBottom);
+        Assert.Equal(
+            compact,
+            OverlayExpansionPolicy.CalculateCompactBounds(
+                expanded,
+                new Size(132, 132),
+                working,
+                anchorRight,
+                anchorBottom));
+    }
+
+    private static void ExpandedOverlayKeepsOriginWithSpace()
+    {
+        Rectangle compact = new Rectangle(100, 120, 132, 132);
+        Rectangle working = new Rectangle(0, 0, 1920, 1080);
+        bool anchorRight;
+        bool anchorBottom;
+
+        Rectangle expanded = OverlayExpansionPolicy.CalculateExpandedBounds(
+            compact,
+            new Size(320, 308),
+            working,
+            out anchorRight,
+            out anchorBottom);
+
+        Assert.Equal(new Rectangle(100, 120, 320, 308), expanded);
+        Assert.False(anchorRight);
+        Assert.False(anchorBottom);
+        Assert.Equal(250, OverlayExpansionPolicy.ExpandDelayMilliseconds);
+        Assert.Equal(350, OverlayExpansionPolicy.CollapseDelayMilliseconds);
+    }
+
+    private static void OverlayDragTrackerMovesFromChildControls()
+    {
+        OverlayDragTracker tracker = new OverlayDragTracker();
+        tracker.Begin(new Point(500, 300), new Point(100, 80));
+
+        Point location;
+        Assert.True(tracker.IsDragging);
+        Assert.True(tracker.TryMove(new Point(522, 317), out location));
+        Assert.Equal(new Point(122, 97), location);
+        Assert.True(tracker.HasMoved);
+        Assert.True(tracker.End());
+        Assert.False(tracker.IsDragging);
+        Assert.False(tracker.TryMove(new Point(530, 320), out location));
+    }
+
+    private static void ComboLauncherUsesFiveSecondExitGrace()
+    {
+        DateTimeOffset start = DateTimeOffset.Parse("2026-07-24T01:00:00Z");
+        ChatGptExitPolicy policy = new ChatGptExitPolicy(TimeSpan.FromSeconds(5));
+
+        Assert.False(policy.Observe(false, start));
+        Assert.False(policy.Observe(true, start.AddSeconds(1)));
+        Assert.False(policy.Observe(false, start.AddSeconds(2)));
+        Assert.False(policy.Observe(false, start.AddSeconds(6.999)));
+        Assert.True(policy.Observe(false, start.AddSeconds(7)));
+
+        Assert.False(policy.Observe(true, start.AddSeconds(8)));
+        Assert.False(policy.Observe(false, start.AddSeconds(9)));
+    }
+
+    private static void OutOfOrderResponsesKeepWeeklyQuota()
+    {
+        QuotaRuntimeState state = new QuotaRuntimeState();
+        QuotaSnapshot snapshot;
+        AccountInfo account;
+        Assert.True(AppServerProtocol.TryParseRateLimitsResponse(
+            "{\"id\":4,\"result\":{\"rateLimits\":{\"secondary\":{\"usedPercent\":35,\"windowDurationMins\":10080,\"resetsAt\":1985400000}}}}",
+            DateTimeOffset.Parse("2026-07-24T01:00:00Z"),
+            out snapshot));
+        Assert.True(AppServerProtocol.TryParseAccountResponse(
+            "{\"id\":3,\"result\":{\"account\":{\"type\":\"chatgpt\",\"email\":\"late@example.com\",\"planType\":\"plus\"}}}",
+            out account));
+
+        state.AcceptSnapshot(snapshot);
+        state.AcceptAccount(account);
+
+        Assert.NotNull(state.Snapshot);
+        Assert.Equal(65.0, state.Snapshot.WeeklyWindow.RemainingPercent, 0.001);
+        Assert.Equal("l***@example.com", state.Account.MaskedEmail);
+    }
+
+    private static void AppServerRefreshWaitsForAccountBeforeQuota()
+    {
+        DateTimeOffset start = DateTimeOffset.Parse("2026-07-24T01:00:00Z");
+        AppServerRefreshTransaction transaction =
+            new AppServerRefreshTransaction(TimeSpan.FromSeconds(15));
+
+        Assert.True(transaction.TryBegin(start, 10));
+        Assert.False(transaction.TryBegin(start.AddMilliseconds(100), 20));
+        Assert.False(transaction.TryAcceptRateLimits(11));
+        Assert.False(transaction.TryContinueWithRateLimits(9, 11));
+        Assert.True(transaction.TryContinueWithRateLimits(10, 11));
+        Assert.False(transaction.TryAcceptRateLimits(12));
+        Assert.True(transaction.TryAcceptRateLimits(11));
+        Assert.False(transaction.IsPending);
+    }
+
+    private static void AppServerRefreshRejectsStaleResponsesAfterTimeout()
+    {
+        DateTimeOffset start = DateTimeOffset.Parse("2026-07-24T01:00:00Z");
+        AppServerRefreshTransaction transaction =
+            new AppServerRefreshTransaction(TimeSpan.FromSeconds(15));
+
+        Assert.True(transaction.TryBegin(start, 10));
+        Assert.False(transaction.TryExpire(start.AddSeconds(14.999)));
+        Assert.True(transaction.TryExpire(start.AddSeconds(15)));
+        Assert.True(transaction.TryBegin(start.AddSeconds(15.001), 20));
+        Assert.Equal(2, transaction.Generation);
+        Assert.False(transaction.TryContinueWithRateLimits(10, 11));
+        Assert.True(transaction.TryContinueWithRateLimits(20, 21));
+        Assert.False(transaction.TryAcceptRateLimits(11));
+        Assert.True(transaction.TryAcceptRateLimits(21));
+    }
+
+    private static void SameAccountFailureLabelsRetainedQuota()
+    {
+        QuotaSnapshot snapshot;
+        Assert.True(AppServerProtocol.TryParseRateLimitsResponse(
+            "{\"id\":4,\"result\":{\"rateLimits\":{\"secondary\":{\"usedPercent\":35,\"windowDurationMins\":10080,\"resetsAt\":1985400000}}}}",
+            DateTimeOffset.Parse("2026-07-24T01:00:00Z"),
+            out snapshot));
+
+        QuotaDisplayModel display = QuotaPresentation.Create(
+            snapshot,
+            DateTimeOffset.Parse("2026-07-24T01:00:05Z"),
+            new AccountInfo
+            {
+                Type = "chatgpt",
+                Email = "same@example.com",
+                PlanType = "plus"
+            },
+            QuotaInterfaceState.Unavailable,
+            "额度读取超时");
+
+        Assert.Equal("本周剩余 65%", display.Headline);
+        Assert.True(display.StatusText.StartsWith("上次数据"));
+        Assert.True(display.StatusText.Contains("额度读取超时"));
+    }
+
+    private static void AppServerReportsChildProcessExit()
+    {
+        string executable = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.System),
+            "where.exe");
+        Assert.True(File.Exists(executable));
+
+        using (AutoResetEvent failed = new AutoResetEvent(false))
+        using (CodexAppServerClient client = new CodexAppServerClient())
+        {
+            client.Failed += delegate { failed.Set(); };
+            client.Start(executable);
+            Assert.True(failed.WaitOne(TimeSpan.FromSeconds(2)));
+        }
+    }
+
+    private static void AppServerNullAccountIsSignedOut()
+    {
+        AccountInfo account;
+        Assert.True(AppServerProtocol.TryParseAccountResponse(
+            "{\"id\":3,\"result\":{\"account\":null,\"requiresOpenaiAuth\":true}}",
+            out account));
+        Assert.Equal(null, account);
+
+        AppServerRefreshTransaction transaction =
+            new AppServerRefreshTransaction(TimeSpan.FromSeconds(15));
+        Assert.True(transaction.TryBegin(
+            DateTimeOffset.Parse("2026-07-24T01:00:00Z"),
+            30));
+        Assert.True(transaction.TryCompleteWithoutRateLimits(30));
+        Assert.False(transaction.IsPending);
+
+        QuotaRuntimeState state = new QuotaRuntimeState();
+        state.AcceptAccount(account);
+        Assert.Equal(QuotaInterfaceState.SignedOut, state.InterfaceState);
     }
 
     private static string EventLine(string timestamp, double usedPercent)
