@@ -1,9 +1,10 @@
-CodexQuotaOverlay 1.1.5
+CodexQuotaOverlay 1.1.6
 Built: 2026-07-24
-Base release: CodexQuotaOverlay 1.1.4
+Base release: CodexQuotaOverlay 1.1.5
 Interface: 144x136 compact layered white card; 344x344 hover details
 Visual refresh: softer surfaces, grouped quota/details, rounded plan/status pills and action buttons
 Window movement: managed drag gestures across compact content and expanded header/account surfaces
+Opacity: 70/85/94/100 presets plus custom 50-100 percent in 1 percent steps
 Alerts: 70,50,20,10,3 default; once per reset window; legacy default migration
 Quota colors: six accessible labeled bands from healthy green to emergency dark red
 Quota: weekly window only
@@ -13,9 +14,9 @@ Refresh: account-first transaction, server notification, and real-time 60-second
 Timeout recovery: reject expired responses after 15 seconds; reconnect after 10 seconds
 Account safety: clear previous quota before accepting a switched account; ignore old connections
 Install: preserves the 1.1.1 current-user startup model
-Tests: 59 core tests plus isolated installer/uninstaller integration
+Tests: 60 core tests plus isolated installer/uninstaller integration
 Executable: CodexQuotaOverlay.exe
-Executable size: 80896 bytes
-Executable version: 1.1.5.0
-Executable SHA256: 49CC4956B625AF613E4DD0106C4DD2EA725ABA511DE3A23CC52CF1FE0F4FA4B2
+Executable size: 82944 bytes
+Executable version: 1.1.6.0
+Executable SHA256: ECDA3219CDBC3E382867CF8765A896BDDDF0157A1A891EE0A7392E1E173E22F8
 Code signing: Not signed

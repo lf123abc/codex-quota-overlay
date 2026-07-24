@@ -101,6 +101,13 @@ namespace CodexQuotaOverlay
             AddOpacityOption(opacity, "85%", 0.85);
             AddOpacityOption(opacity, "94%", 0.94);
             AddOpacityOption(opacity, "100%", 1.00);
+            opacity.DropDownItems.Add(new ToolStripSeparator());
+            ToolStripMenuItem customOpacity =
+                new ToolStripMenuItem("自定义…");
+            customOpacity.Tag = "custom";
+            customOpacity.Click += delegate { ConfigureOpacity(opacity); };
+            opacity.DropDownItems.Add(customOpacity);
+            UpdateOpacityChecks(opacity);
             menu.Items.Add(opacity);
 
             ToolStripMenuItem thresholds = new ToolStripMenuItem("提醒阈值…");
@@ -126,20 +133,61 @@ namespace CodexQuotaOverlay
         private void AddOpacityOption(ToolStripMenuItem parent, string label, double value)
         {
             ToolStripMenuItem item = new ToolStripMenuItem(label);
-            item.Checked = Math.Abs(_settings.Opacity - value) < 0.01;
+            item.Tag = value;
             item.Click += delegate
             {
-                _settings.Opacity = value;
-                _overlay.Opacity = value;
-                foreach (ToolStripItem sibling in parent.DropDownItems)
-                {
-                    ToolStripMenuItem siblingItem = sibling as ToolStripMenuItem;
-                    if (siblingItem != null)
-                        siblingItem.Checked = object.ReferenceEquals(siblingItem, item);
-                }
-                SaveSettings();
+                ApplyOpacity(value);
+                UpdateOpacityChecks(parent);
             };
             parent.DropDownItems.Add(item);
+        }
+
+        private void ConfigureOpacity(ToolStripMenuItem parent)
+        {
+            double? value = OpacityDialog.ShowDialog(
+                _overlay.Visible ? _overlay : null,
+                _settings.Opacity);
+            if (!value.HasValue)
+                return;
+
+            ApplyOpacity(value.Value);
+            UpdateOpacityChecks(parent);
+        }
+
+        private void ApplyOpacity(double value)
+        {
+            _settings.Opacity = value;
+            _settings.Normalize();
+            _overlay.Opacity = _settings.Opacity;
+            SaveSettings();
+        }
+
+        private void UpdateOpacityChecks(ToolStripMenuItem parent)
+        {
+            bool presetSelected = false;
+            foreach (ToolStripItem sibling in parent.DropDownItems)
+            {
+                ToolStripMenuItem item = sibling as ToolStripMenuItem;
+                if (item == null || !(item.Tag is double))
+                    continue;
+
+                double value = (double)item.Tag;
+                item.Checked = Math.Abs(_settings.Opacity - value) < 0.005;
+                presetSelected = presetSelected || item.Checked;
+            }
+
+            foreach (ToolStripItem sibling in parent.DropDownItems)
+            {
+                ToolStripMenuItem item = sibling as ToolStripMenuItem;
+                if (item != null &&
+                    object.Equals(item.Tag, "custom"))
+                {
+                    item.Checked = !presetSelected;
+                    item.Text = string.Format(
+                        "自定义…（当前 {0}%）",
+                        OpacityDialog.ToPercent(_settings.Opacity));
+                }
+            }
         }
 
         private void OnTick(object sender, EventArgs e)

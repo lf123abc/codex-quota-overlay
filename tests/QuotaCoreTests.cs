@@ -34,6 +34,7 @@ internal static class QuotaCoreTests
         Run("alert tracker collapses multi-level drops to the most severe alert", AlertTrackerCollapsesMultiLevelDrops);
         Run("Codex process path matching is conservative", CodexProcessPathMatchingIsConservative);
         Run("threshold input validates and sorts values", ThresholdInputValidatesAndSortsValues);
+        Run("custom opacity accepts each whole percent from 50 to 100", CustomOpacityAcceptsWholePercentRange);
         Run("session watcher reports writes within two seconds", SessionWatcherReportsWritesPromptly);
         Run("session watcher refreshes while a log is still streaming", SessionWatcherRefreshesDuringContinuousWrites);
         Run("white theme palette keeps text readable", WhiteThemePaletteKeepsTextReadable);
@@ -474,6 +475,16 @@ internal static class QuotaCoreTests
         Assert.False(ThresholdDialog.TryParse("abc", out values));
     }
 
+    private static void CustomOpacityAcceptsWholePercentRange()
+    {
+        Assert.Equal(73, OpacityDialog.ToPercent(0.73));
+        Assert.Equal(50, OpacityDialog.ToPercent(0.10));
+        Assert.Equal(100, OpacityDialog.ToPercent(1.50));
+        Assert.Equal(0.73, OpacityDialog.FromPercent(73), 0.001);
+        Assert.Equal(0.50, OpacityDialog.FromPercent(10), 0.001);
+        Assert.Equal(1.00, OpacityDialog.FromPercent(150), 0.001);
+    }
+
     private static void SessionWatcherReportsWritesPromptly()
     {
         string root = CreateTempDirectory();
@@ -752,14 +763,14 @@ internal static class QuotaCoreTests
 
     private static void AppServerRequestsFollowHandshake()
     {
-        string initialize = AppServerProtocol.CreateInitializeRequest(1, "1.1.5");
+        string initialize = AppServerProtocol.CreateInitializeRequest(1, "1.1.6");
         string initialized = AppServerProtocol.CreateInitializedNotification();
         string account = AppServerProtocol.CreateAccountReadRequest(2);
         string limits = AppServerProtocol.CreateRateLimitsReadRequest(3);
 
         Assert.True(initialize.Contains("\"method\":\"initialize\""));
         Assert.True(initialize.Contains("\"name\":\"codex_quota_overlay\""));
-        Assert.True(initialize.Contains("\"version\":\"1.1.5\""));
+        Assert.True(initialize.Contains("\"version\":\"1.1.6\""));
         Assert.True(initialized.Contains("\"method\":\"initialized\""));
         Assert.True(account.Contains("\"method\":\"account/read\""));
         Assert.True(account.Contains("\"refreshToken\":false"));

@@ -126,7 +126,7 @@ namespace CodexQuotaOverlay
                 _initializeId = NextRequestId();
                 return TryWrite(AppServerProtocol.CreateInitializeRequest(
                     _initializeId,
-                    "1.1.5"));
+                    "1.1.6"));
             }
             catch (Exception ex)
             {
