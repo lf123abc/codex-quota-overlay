@@ -22,12 +22,36 @@ namespace CodexQuotaOverlay
         public string TooltipText { get; set; }
         public double Percent { get; set; }
         public QuotaSeverity Severity { get; set; }
+        public string AccountText { get; set; }
+        public string PlanText { get; set; }
+        public string ResetTimeText { get; set; }
+        public string ResetCreditsText { get; set; }
     }
 
     internal static class QuotaPresentation
     {
         public static QuotaDisplayModel Create(QuotaSnapshot snapshot, DateTimeOffset now)
         {
+            return Create(
+                snapshot,
+                now,
+                null,
+                snapshot == null
+                    ? QuotaInterfaceState.Loading
+                    : QuotaInterfaceState.Ready,
+                null);
+        }
+
+        public static QuotaDisplayModel Create(
+            QuotaSnapshot snapshot,
+            DateTimeOffset now,
+            AccountInfo account,
+            QuotaInterfaceState interfaceState,
+            string interfaceMessage)
+        {
+            if (snapshot == null && interfaceState != QuotaInterfaceState.Ready)
+                return CreateInterfaceState(interfaceState, interfaceMessage, account);
+
             if (snapshot == null)
             {
                 return new QuotaDisplayModel
@@ -37,12 +61,34 @@ namespace CodexQuotaOverlay
                     StatusText = "尚无本地额度事件",
                     TooltipText = "未在本地 Codex 会话中找到额度信息。",
                     Percent = 0,
-                    Severity = QuotaSeverity.Neutral
+                    Severity = QuotaSeverity.Neutral,
+                    AccountText = FormatAccount(account),
+                    PlanText = FormatPlan(account),
+                    ResetTimeText = "—",
+                    ResetCreditsText = "—"
+                };
+            }
+
+            QuotaWindow weeklyWindow = snapshot.WeeklyWindow;
+            if (weeklyWindow == null)
+            {
+                return new QuotaDisplayModel
+                {
+                    Headline = "周额度不可用",
+                    CountdownText = "Codex 未返回一周窗口",
+                    StatusText = FormatUpdateStatus(snapshot.SourceTimestamp, now),
+                    TooltipText = "只显示一周额度；短周期额度不会作为替代值。",
+                    Percent = 0,
+                    Severity = QuotaSeverity.Neutral,
+                    AccountText = FormatAccount(account),
+                    PlanText = FormatPlan(account),
+                    ResetTimeText = "—",
+                    ResetCreditsText = FormatResetCredits(snapshot)
                 };
             }
 
             QuotaState state = snapshot.GetState(now);
-            QuotaWindow window = snapshot.EffectiveWindow;
+            QuotaWindow window = weeklyWindow;
             if (state == QuotaState.Unlimited)
             {
                 return new QuotaDisplayModel
@@ -52,14 +98,18 @@ namespace CodexQuotaOverlay
                     StatusText = FormatUpdateStatus(snapshot.SourceTimestamp, now),
                     TooltipText = BuildTooltip(snapshot),
                     Percent = 100,
-                    Severity = QuotaSeverity.Healthy
+                    Severity = QuotaSeverity.Healthy,
+                    AccountText = FormatAccount(account),
+                    PlanText = FormatPlan(account),
+                    ResetTimeText = "—",
+                    ResetCreditsText = FormatResetCredits(snapshot)
                 };
             }
 
             double remaining = snapshot.RemainingPercent;
             string headline = string.Format(
                 CultureInfo.CurrentCulture,
-                "剩余 {0}%",
+                "本周剩余 {0}%",
                 FormatPercent(remaining));
 
             string countdown;
@@ -86,6 +136,13 @@ namespace CodexQuotaOverlay
             else
                 status = FormatUpdateStatus(snapshot.SourceTimestamp, now);
 
+            if (interfaceState == QuotaInterfaceState.Unavailable)
+            {
+                status = "上次数据";
+                if (!string.IsNullOrEmpty(interfaceMessage))
+                    status += " · " + interfaceMessage;
+            }
+
             return new QuotaDisplayModel
             {
                 Headline = headline,
@@ -93,12 +150,89 @@ namespace CodexQuotaOverlay
                 StatusText = status,
                 TooltipText = BuildTooltip(snapshot),
                 Percent = remaining,
+                AccountText = FormatAccount(account),
+                PlanText = FormatPlan(account),
+                ResetTimeText = window.ResetsAt == default(DateTimeOffset)
+                    ? "—"
+                    : window.ResetsAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
+                ResetCreditsText = FormatResetCredits(snapshot),
                 Severity = remaining < 10
                     ? QuotaSeverity.Critical
                     : remaining <= 20
                         ? QuotaSeverity.Warning
                         : QuotaSeverity.Healthy
             };
+        }
+
+        private static QuotaDisplayModel CreateInterfaceState(
+            QuotaInterfaceState state,
+            string message,
+            AccountInfo account)
+        {
+            string headline;
+            string countdown;
+            switch (state)
+            {
+                case QuotaInterfaceState.SignedOut:
+                    headline = "尚未登录";
+                    countdown = "请先登录 Chatgpt";
+                    break;
+                case QuotaInterfaceState.Unsupported:
+                    headline = "接口不兼容";
+                    countdown = "请更新 Codex";
+                    break;
+                case QuotaInterfaceState.Unavailable:
+                    headline = "接口不可用";
+                    countdown = "将在稍后重试";
+                    break;
+                default:
+                    headline = "正在读取";
+                    countdown = "正在连接 Codex";
+                    break;
+            }
+
+            return new QuotaDisplayModel
+            {
+                Headline = headline,
+                CountdownText = countdown,
+                StatusText = string.IsNullOrEmpty(message) ? headline : message,
+                TooltipText = string.IsNullOrEmpty(message) ? countdown : message,
+                Percent = 0,
+                Severity = QuotaSeverity.Neutral,
+                AccountText = FormatAccount(account),
+                PlanText = FormatPlan(account),
+                ResetTimeText = "—",
+                ResetCreditsText = "—"
+            };
+        }
+
+        public static string FormatAccountForCopy(AccountInfo account)
+        {
+            return account == null ? "—" : account.MaskedEmail;
+        }
+
+        private static string FormatAccount(AccountInfo account)
+        {
+            return account == null || string.IsNullOrWhiteSpace(account.Email)
+                ? "—"
+                : account.Email.Trim();
+        }
+
+        private static string FormatPlan(AccountInfo account)
+        {
+            if (account == null || string.IsNullOrWhiteSpace(account.PlanType))
+                return "—";
+
+            string value = account.PlanType.Trim().ToLowerInvariant();
+            return char.ToUpperInvariant(value[0]) + value.Substring(1);
+        }
+
+        private static string FormatResetCredits(QuotaSnapshot snapshot)
+        {
+            return snapshot == null || !snapshot.AvailableResetCredits.HasValue
+                ? "—"
+                : snapshot.AvailableResetCredits.Value.ToString(
+                    CultureInfo.CurrentCulture) + " 次";
         }
 
         private static string FormatPercent(double value)
@@ -134,37 +268,17 @@ namespace CodexQuotaOverlay
         private static string BuildTooltip(QuotaSnapshot snapshot)
         {
             StringBuilder text = new StringBuilder();
-            foreach (QuotaWindow window in snapshot.Windows.OrderBy(item => item.WindowMinutes))
+            QuotaWindow window = snapshot.WeeklyWindow;
+            if (window != null)
             {
-                if (text.Length > 0)
-                    text.AppendLine();
                 text.AppendFormat(
                     CultureInfo.CurrentCulture,
-                    "{0}: 剩余 {1}%，{2} 重置",
-                    TranslateWindowName(window.Name),
+                    "周额度: 剩余 {0}%，{1} 重置",
                     FormatPercent(window.RemainingPercent),
                     window.ResetsAt.ToLocalTime().ToString("MM-dd HH:mm"));
             }
 
-            if (snapshot.HasCredits)
-            {
-                if (text.Length > 0)
-                    text.AppendLine();
-                text.Append("Credits: ").Append(snapshot.CreditBalance);
-            }
-
             return text.ToString();
-        }
-
-        private static string TranslateWindowName(string name)
-        {
-            if (string.Equals(name, "primary", StringComparison.OrdinalIgnoreCase))
-                return "主要窗口";
-            if (string.Equals(name, "secondary", StringComparison.OrdinalIgnoreCase))
-                return "次要窗口";
-            if (string.Equals(name, "individual_limit", StringComparison.OrdinalIgnoreCase))
-                return "个人窗口";
-            return name ?? "额度窗口";
         }
     }
 

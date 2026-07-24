@@ -4,15 +4,23 @@ namespace CodexQuotaOverlay
 {
     internal static class OverlayPalette
     {
-        public static readonly Color Surface = Color.White;
-        public static readonly Color PrimaryText = Color.FromArgb(15, 23, 42);
-        public static readonly Color SecondaryText = Color.FromArgb(71, 85, 105);
-        public static readonly Color TertiaryText = Color.FromArgb(100, 116, 139);
-        public static readonly Color Border = Color.FromArgb(203, 213, 225);
-        public static readonly Color ProgressTrack = Color.FromArgb(226, 232, 240);
-        public static readonly Color Healthy = Color.FromArgb(21, 128, 61);
-        public static readonly Color Warning = Color.FromArgb(180, 83, 9);
-        public static readonly Color Critical = Color.FromArgb(185, 28, 28);
-        public static readonly Color Neutral = Color.FromArgb(100, 116, 139);
+        public static readonly Color Surface = Color.FromArgb(250, 250, 252);
+        public static readonly Color ElevatedSurface = Color.White;
+        public static readonly Color InsetSurface = Color.FromArgb(246, 247, 250);
+        public static readonly Color ButtonSurface = Color.FromArgb(244, 244, 247);
+        public static readonly Color ButtonHover = Color.FromArgb(235, 235, 240);
+        public static readonly Color ButtonPressed = Color.FromArgb(225, 225, 232);
+        public static readonly Color PrimaryText = Color.FromArgb(24, 24, 27);
+        public static readonly Color SecondaryText = Color.FromArgb(82, 82, 91);
+        public static readonly Color TertiaryText = Color.FromArgb(82, 82, 91);
+        public static readonly Color Border = Color.FromArgb(224, 225, 231);
+        public static readonly Color Divider = Color.FromArgb(232, 232, 237);
+        public static readonly Color ProgressTrack = Color.FromArgb(229, 231, 235);
+        public static readonly Color Brand = Color.FromArgb(79, 70, 229);
+        public static readonly Color BrandTint = Color.FromArgb(238, 236, 255);
+        public static readonly Color Healthy = Color.FromArgb(19, 122, 68);
+        public static readonly Color Warning = Color.FromArgb(161, 92, 0);
+        public static readonly Color Critical = Color.FromArgb(180, 35, 24);
+        public static readonly Color Neutral = Color.FromArgb(82, 82, 91);
     }
 }

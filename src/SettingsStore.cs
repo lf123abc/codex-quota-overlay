@@ -51,11 +51,18 @@ namespace CodexQuotaOverlay
         {
             get
             {
-                return Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "CodexQuotaOverlay",
-                    "settings.json");
+                return PathForInstallDirectory(
+                    AppDomain.CurrentDomain.BaseDirectory);
             }
+        }
+
+        public static string PathForInstallDirectory(string installDirectory)
+        {
+            if (string.IsNullOrWhiteSpace(installDirectory))
+                throw new ArgumentException(
+                    "An install directory is required.",
+                    "installDirectory");
+            return Path.Combine(installDirectory, "settings.json");
         }
 
         public static AppSettings Load(string path)

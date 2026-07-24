@@ -1,21 +1,29 @@
 [CmdletBinding()]
 param(
-    [switch]$DoNotStart
+    [switch]$DoNotStart,
+    [switch]$SkipStartupRegistration,
+    [string]$SourceExe = "",
+    [string]$InstallDirectory = "",
+    [string]$RunKeyPath =
+        "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run",
+    [string]$RunName = "CodexQuotaOverlay"
 )
 
 $ErrorActionPreference = "Stop"
 
-$sourceExe = Join-Path $PSScriptRoot "CodexQuotaOverlay.exe"
-$installDirectory = Join-Path $env:LOCALAPPDATA "CodexQuotaOverlay"
-$targetExe = Join-Path $installDirectory "CodexQuotaOverlay.exe"
-$runKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
-$runName = "CodexQuotaOverlay"
+if ([string]::IsNullOrWhiteSpace($SourceExe)) {
+    $SourceExe = Join-Path $PSScriptRoot "CodexQuotaOverlay.exe"
+}
+if ([string]::IsNullOrWhiteSpace($InstallDirectory)) {
+    $InstallDirectory = Join-Path $env:LOCALAPPDATA "CodexQuotaOverlay"
+}
+$targetExe = Join-Path $InstallDirectory "CodexQuotaOverlay.exe"
 
-if (-not (Test-Path -LiteralPath $sourceExe)) {
+if (-not (Test-Path -LiteralPath $SourceExe -PathType Leaf)) {
     throw "CodexQuotaOverlay.exe is missing from the package."
 }
 
-New-Item -ItemType Directory -Force -Path $installDirectory | Out-Null
+New-Item -ItemType Directory -Force -Path $InstallDirectory | Out-Null
 
 Get-Process -Name "CodexQuotaOverlay" -ErrorAction SilentlyContinue |
     Where-Object {
@@ -30,9 +38,15 @@ Get-Process -Name "CodexQuotaOverlay" -ErrorAction SilentlyContinue |
     } |
     Stop-Process -Force
 
-Copy-Item -LiteralPath $sourceExe -Destination $targetExe -Force
-New-Item -Path $runKey -Force | Out-Null
-Set-ItemProperty -Path $runKey -Name $runName -Value ('"{0}"' -f $targetExe)
+Copy-Item -LiteralPath $SourceExe -Destination $targetExe -Force
+if (-not $SkipStartupRegistration -and
+    -not [string]::IsNullOrWhiteSpace($RunKeyPath)) {
+    New-Item -Path $RunKeyPath -Force | Out-Null
+    Set-ItemProperty `
+        -Path $RunKeyPath `
+        -Name $RunName `
+        -Value ('"{0}"' -f $targetExe)
+}
 
 if (-not $DoNotStart) {
     Start-Process -FilePath $targetExe

@@ -11,30 +11,43 @@ namespace CodexQuotaOverlay
         private readonly NotifyIcon _tray;
         private readonly Icon _icon;
         private readonly System.Windows.Forms.Timer _timer;
-        private readonly string _sessionsRoot;
         private readonly PeriodicRefreshSchedule _periodicRefresh;
-        private SessionWatcher _sessionWatcher;
+        private readonly QuotaRuntimeState _runtime;
+        private readonly bool _exitWithChatGpt;
+        private readonly ChatGptExitPolicy _chatGptExitPolicy;
+        private readonly string _authPath;
+        private AuthStateWatcher _authWatcher;
+        private CodexAppServerClient _appServer;
         private AppSettings _settings;
-        private QuotaSnapshot _snapshot;
         private AlertTracker _alerts;
         private bool _manualHidden;
-        private bool? _lastCodexRunning;
+        private bool? _lastChatGptRunning;
+        private DateTimeOffset _nextConnectionAttempt;
+        private DateTimeOffset _loadingSince;
+        private string _resolvedChatGptPath;
+        private string _resolvedCodexPath;
         private int _tickCount;
         private bool _disposing;
 
-        public TrayApplicationContext()
+        public TrayApplicationContext(bool launchChatGpt)
         {
+            _exitWithChatGpt = launchChatGpt;
+            _chatGptExitPolicy = new ChatGptExitPolicy(TimeSpan.FromSeconds(5));
             _settings = SettingsStore.Load(SettingsStore.DefaultPath);
             _alerts = new AlertTracker(_settings.AlertThresholds);
             _periodicRefresh = new PeriodicRefreshSchedule(DateTimeOffset.UtcNow);
-            _sessionsRoot = Path.Combine(
+            _runtime = new QuotaRuntimeState();
+            _authPath = Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                 ".codex",
-                "sessions");
+                "auth.json");
 
             _overlay = new OverlayForm();
             _overlay.ApplySettings(_settings);
             _overlay.UserMoveCompleted += SaveOverlayPosition;
+            _overlay.RefreshRequested += delegate { RefreshQuota(); };
+            _overlay.CopyRequested += delegate { CopyStatus(); };
+            _overlay.LockChanged += OnOverlayLockChanged;
 
             _icon = IconFactory.Create();
             ContextMenuStrip menu = BuildMenu();
@@ -43,15 +56,21 @@ namespace CodexQuotaOverlay
             {
                 ContextMenuStrip = menu,
                 Icon = _icon,
-                Text = "Codex 额度悬浮监视器",
+                Text = "Codex 一周额度",
                 Visible = true
             };
             _tray.DoubleClick += delegate { ToggleOverlay(); };
 
-            RefreshSnapshot();
-            EnsureWatcher();
-            ApplyProcessVisibility(true);
+            StartAuthWatcher();
+            ApplyDisplay();
+            if (launchChatGpt && !ProcessDetector.IsChatGptRunning() &&
+                !ChatGptLauncher.Launch())
+            {
+                _runtime.SetFailure("无法启动 Chatgpt", false);
+                ApplyDisplay();
+            }
 
+            ApplyProcessVisibility(true);
             _timer = new System.Windows.Forms.Timer { Interval = 1000 };
             _timer.Tick += OnTick;
             _timer.Start();
@@ -89,25 +108,13 @@ namespace CodexQuotaOverlay
             menu.Items.Add(thresholds);
 
             menu.Items.Add(new ToolStripSeparator());
-            ToolStripMenuItem refresh = new ToolStripMenuItem("立即重新读取");
-            refresh.Click += delegate { RefreshSnapshot(); };
+            ToolStripMenuItem refresh = new ToolStripMenuItem("立即刷新周额度");
+            refresh.Click += delegate { RefreshQuota(); };
             menu.Items.Add(refresh);
 
-            ToolStripMenuItem copy = new ToolStripMenuItem("复制额度状态");
+            ToolStripMenuItem copy = new ToolStripMenuItem("复制周额度状态");
             copy.Click += delegate { CopyStatus(); };
             menu.Items.Add(copy);
-
-            ToolStripMenuItem pause = new ToolStripMenuItem("暂停 Codex 启停联动");
-            pause.Checked = _settings.PauseProcessLink;
-            pause.CheckOnClick = true;
-            pause.CheckedChanged += delegate
-            {
-                _settings.PauseProcessLink = pause.Checked;
-                SaveSettings();
-                if (!pause.Checked)
-                    ApplyProcessVisibility(true);
-            };
-            menu.Items.Add(pause);
 
             menu.Items.Add(new ToolStripSeparator());
             ToolStripMenuItem exit = new ToolStripMenuItem("退出");
@@ -138,38 +145,206 @@ namespace CodexQuotaOverlay
         private void OnTick(object sender, EventArgs e)
         {
             _tickCount++;
+            ApplyDisplay();
+
             if (_periodicRefresh.IsDue(DateTimeOffset.UtcNow))
-                RefreshSnapshot();
-            else
-                _overlay.SetDisplay(QuotaPresentation.Create(_snapshot, DateTimeOffset.Now));
+                RefreshQuota();
+            if (_appServer != null &&
+                _appServer.CheckRefreshTimeout(DateTimeOffset.UtcNow))
+            {
+                return;
+            }
             if (_tickCount % 2 == 0)
                 ApplyProcessVisibility(false);
             if (_tickCount % 10 == 0)
-                EnsureWatcher();
+                EnsureAppServer();
+
+            if (_runtime.Snapshot == null &&
+                _runtime.InterfaceState == QuotaInterfaceState.Loading &&
+                _loadingSince != default(DateTimeOffset) &&
+                DateTimeOffset.UtcNow - _loadingSince > TimeSpan.FromSeconds(15))
+            {
+                _runtime.SetFailure("当前 Codex 未返回稳定额度接口", true);
+                _nextConnectionAttempt = DateTimeOffset.UtcNow.AddSeconds(10);
+                StopAppServer();
+                ApplyDisplay();
+            }
         }
 
         private void ApplyProcessVisibility(bool force)
         {
-            if (_settings.PauseProcessLink)
+            bool running = ProcessDetector.IsChatGptRunning();
+            if (_exitWithChatGpt &&
+                _chatGptExitPolicy.Observe(running, DateTimeOffset.UtcNow))
+            {
+                ExitThread();
                 return;
+            }
 
-            bool running = ProcessDetector.IsCodexRunning();
-            if (!force && _lastCodexRunning.HasValue && _lastCodexRunning.Value == running)
+            if (!force && _lastChatGptRunning.HasValue &&
+                _lastChatGptRunning.Value == running)
+            {
                 return;
+            }
 
-            bool wasRunning = _lastCodexRunning.GetValueOrDefault();
-            _lastCodexRunning = running;
+            bool wasRunning = _lastChatGptRunning.GetValueOrDefault();
+            _lastChatGptRunning = running;
             if (running)
             {
                 if (!wasRunning)
                     _manualHidden = false;
                 if (!_manualHidden)
                     ShowOverlay();
+                EnsureAppServer();
             }
             else
             {
                 _overlay.Hide();
+                StopAppServer();
             }
+        }
+
+        private void EnsureAppServer()
+        {
+            if (_disposing || !ProcessDetector.IsChatGptRunning())
+                return;
+            if (_appServer != null && _appServer.IsRunning)
+                return;
+            if (DateTimeOffset.UtcNow < _nextConnectionAttempt)
+                return;
+
+            string chatGptPath = ProcessDetector.FindChatGptExecutable();
+            if (!string.Equals(
+                chatGptPath,
+                _resolvedChatGptPath,
+                StringComparison.OrdinalIgnoreCase) ||
+                string.IsNullOrEmpty(_resolvedCodexPath) ||
+                !File.Exists(_resolvedCodexPath))
+            {
+                _resolvedChatGptPath = chatGptPath;
+                _resolvedCodexPath = CodexExecutableLocator.FindRunnable(
+                    chatGptPath);
+            }
+
+            string codexPath = _resolvedCodexPath;
+            if (string.IsNullOrEmpty(codexPath) || !File.Exists(codexPath))
+            {
+                _runtime.SetFailure("找不到当前 Chatgpt 内置的 Codex 接口", true);
+                _resolvedCodexPath = null;
+                _nextConnectionAttempt = DateTimeOffset.UtcNow.AddSeconds(10);
+                ApplyDisplay();
+                return;
+            }
+
+            StopAppServer();
+            CodexAppServerClient client = new CodexAppServerClient();
+            client.AccountReceived += OnAccountReceived;
+            client.SnapshotReceived += OnSnapshotReceived;
+            client.AuthChanged += OnAuthChanged;
+            client.Failed += OnAppServerFailed;
+            _appServer = client;
+            _loadingSince = DateTimeOffset.UtcNow;
+            if (!client.Start(codexPath))
+            {
+                _runtime.SetFailure("无法启动 Codex 稳定额度接口", false);
+                _resolvedCodexPath = null;
+                StopAppServer();
+                _nextConnectionAttempt = DateTimeOffset.UtcNow.AddSeconds(10);
+                ApplyDisplay();
+            }
+        }
+
+        private void OnAccountReceived(object sender, AccountInfoEventArgs e)
+        {
+            CodexAppServerClient source = sender as CodexAppServerClient;
+            DispatchToUi(delegate
+            {
+                if (!object.ReferenceEquals(source, _appServer))
+                    return;
+
+                bool changed = _runtime.AcceptAccount(e.Account);
+                if (changed)
+                    _alerts = new AlertTracker(_settings.AlertThresholds);
+                ApplyDisplay();
+            });
+        }
+
+        private void OnSnapshotReceived(object sender, QuotaSnapshotEventArgs e)
+        {
+            CodexAppServerClient source = sender as CodexAppServerClient;
+            DispatchToUi(delegate
+            {
+                if (!object.ReferenceEquals(source, _appServer))
+                    return;
+
+                _runtime.AcceptSnapshot(e.Snapshot);
+                _loadingSince = default(DateTimeOffset);
+                ApplyDisplay();
+                NotifyThresholdIfNeeded();
+            });
+        }
+
+        private void OnAuthChanged(object sender, EventArgs e)
+        {
+            CodexAppServerClient source = sender as CodexAppServerClient;
+            DispatchToUi(delegate
+            {
+                if (object.ReferenceEquals(source, _appServer))
+                    RestartForAccountChange();
+            });
+        }
+
+        private void OnAppServerFailed(object sender, AppServerFailureEventArgs e)
+        {
+            CodexAppServerClient source = sender as CodexAppServerClient;
+            DispatchToUi(delegate
+            {
+                if (!object.ReferenceEquals(source, _appServer))
+                    return;
+
+                _runtime.SetFailure(e.Message, false);
+                _nextConnectionAttempt = DateTimeOffset.UtcNow.AddSeconds(10);
+                StopAppServer();
+                ApplyDisplay();
+            });
+        }
+
+        private void RestartForAccountChange()
+        {
+            _runtime.ClearForAccountChange();
+            _alerts = new AlertTracker(_settings.AlertThresholds);
+            _loadingSince = DateTimeOffset.UtcNow;
+            StopAppServer();
+            _nextConnectionAttempt = DateTimeOffset.UtcNow;
+            ApplyDisplay();
+            EnsureAppServer();
+        }
+
+        private void RefreshQuota()
+        {
+            if (_appServer != null && _appServer.IsRunning)
+            {
+                if (!_appServer.RequestRefresh() && _runtime.Snapshot == null)
+                    _runtime.SetFailure("额度刷新请求发送失败", false);
+            }
+            else
+            {
+                _nextConnectionAttempt = DateTimeOffset.UtcNow;
+                EnsureAppServer();
+            }
+            ApplyDisplay();
+        }
+
+        private void ApplyDisplay()
+        {
+            QuotaDisplayModel display = QuotaPresentation.Create(
+                _runtime.Snapshot,
+                DateTimeOffset.Now,
+                _runtime.Account,
+                _runtime.InterfaceState,
+                _runtime.InterfaceMessage);
+            _overlay.SetDisplay(display);
+            _tray.Text = TruncateTrayText("Codex " + display.Headline);
         }
 
         private void ToggleOverlay()
@@ -193,40 +368,30 @@ namespace CodexQuotaOverlay
             _overlay.TopMost = true;
         }
 
-        private void RefreshSnapshot()
-        {
-            QuotaSnapshot candidate = SessionScanner.FindLatestSnapshot(_sessionsRoot);
-            if (candidate != null)
-                _snapshot = candidate;
-
-            QuotaDisplayModel display = QuotaPresentation.Create(_snapshot, DateTimeOffset.Now);
-            _overlay.SetDisplay(display);
-            _tray.Text = TruncateTrayText("Codex " + display.Headline);
-            NotifyThresholdIfNeeded();
-        }
-
         private void NotifyThresholdIfNeeded()
         {
-            if (_snapshot == null || _snapshot.EffectiveWindow == null)
+            QuotaSnapshot snapshot = _runtime.Snapshot;
+            QuotaWindow weekly = snapshot == null ? null : snapshot.WeeklyWindow;
+            if (weekly == null)
                 return;
 
-            QuotaState state = _snapshot.GetState(DateTimeOffset.Now);
+            QuotaState state = snapshot.GetState(DateTimeOffset.Now);
             if (state == QuotaState.AwaitingRefresh || state == QuotaState.Unlimited)
                 return;
 
             int threshold = _alerts.GetNewThreshold(
-                _snapshot.RemainingPercent,
-                _snapshot.EffectiveWindow.ResetsAt);
+                weekly.RemainingPercent,
+                weekly.ResetsAt);
             if (threshold == 0)
                 return;
 
             _tray.ShowBalloonTip(
                 5000,
-                "Codex 额度提醒",
+                "Codex 一周额度提醒",
                 string.Format(
-                    "剩余额度已低于 {0}%（当前 {1:0.#}%）。",
+                    "一周剩余额度已低于 {0}%（当前 {1:0.#}%）。",
                     threshold,
-                    _snapshot.RemainingPercent),
+                    weekly.RemainingPercent),
                 ToolTipIcon.Warning);
         }
 
@@ -246,10 +411,17 @@ namespace CodexQuotaOverlay
 
         private void CopyStatus()
         {
-            QuotaDisplayModel display = QuotaPresentation.Create(_snapshot, DateTimeOffset.Now);
+            QuotaDisplayModel display = QuotaPresentation.Create(
+                _runtime.Snapshot,
+                DateTimeOffset.Now,
+                _runtime.Account,
+                _runtime.InterfaceState,
+                _runtime.InterfaceMessage);
             string text = string.Format(
-                "{0}；{1}；{2}",
+                "{0}；套餐 {1}；账号 {2}；{3}；{4}",
                 display.Headline,
+                display.PlanText,
+                QuotaPresentation.FormatAccountForCopy(_runtime.Account),
                 display.CountdownText,
                 display.StatusText);
             try
@@ -261,34 +433,44 @@ namespace CodexQuotaOverlay
             }
         }
 
-        private void EnsureWatcher()
+        private void StartAuthWatcher()
         {
-            if (_sessionWatcher != null && _sessionWatcher.IsRunning)
-                return;
-            if (!Directory.Exists(_sessionsRoot))
-                return;
+            _authWatcher = new AuthStateWatcher(
+                _authPath,
+                delegate { DispatchToUi(RestartForAccountChange); });
+            _authWatcher.Start();
+        }
 
-            if (_sessionWatcher != null)
+        private void StopAppServer()
+        {
+            CodexAppServerClient client = _appServer;
+            _appServer = null;
+            if (client == null)
+                return;
+            client.AccountReceived -= OnAccountReceived;
+            client.SnapshotReceived -= OnSnapshotReceived;
+            client.AuthChanged -= OnAuthChanged;
+            client.Failed -= OnAppServerFailed;
+            client.Dispose();
+        }
+
+        private void DispatchToUi(Action action)
+        {
+            if (_disposing || _overlay.IsDisposed || action == null)
+                return;
+            try
             {
-                _sessionWatcher.Dispose();
-                _sessionWatcher = null;
+                _overlay.BeginInvoke(action);
             }
+            catch (InvalidOperationException)
+            {
+            }
+        }
 
-            _sessionWatcher = new SessionWatcher(
-                _sessionsRoot,
-                delegate
-                {
-                    if (_disposing || _overlay.IsDisposed)
-                        return;
-                    try
-                    {
-                        _overlay.BeginInvoke(new Action(RefreshSnapshot));
-                    }
-                    catch (InvalidOperationException)
-                    {
-                    }
-                });
-            _sessionWatcher.Start();
+        private void OnOverlayLockChanged(object sender, EventArgs e)
+        {
+            _settings.LockPosition = _overlay.IsPositionLocked;
+            SaveSettings();
         }
 
         private void SaveOverlayPosition(object sender, EventArgs e)
@@ -323,8 +505,12 @@ namespace CodexQuotaOverlay
             _disposing = true;
             _timer.Stop();
             _tray.Visible = false;
-            if (_sessionWatcher != null)
-                _sessionWatcher.Dispose();
+            StopAppServer();
+            if (_authWatcher != null)
+            {
+                _authWatcher.Dispose();
+                _authWatcher = null;
+            }
             _overlay.Close();
             _overlay.Dispose();
             _tray.Dispose();
