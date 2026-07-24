@@ -164,6 +164,7 @@ namespace CodexQuotaOverlay
 
         private void UpdateOpacityChecks(ToolStripMenuItem parent)
         {
+            parent.Text = OpacityDialog.FormatMenuText(_settings.Opacity);
             bool presetSelected = false;
             foreach (ToolStripItem sibling in parent.DropDownItems)
             {

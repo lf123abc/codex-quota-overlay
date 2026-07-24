@@ -485,6 +485,9 @@ internal static class QuotaCoreTests
         Assert.Equal(0.10, OpacityDialog.FromPercent(10), 0.001);
         Assert.Equal(0.00, OpacityDialog.FromPercent(-50), 0.001);
         Assert.Equal(1.00, OpacityDialog.FromPercent(150), 0.001);
+        Assert.Equal(
+            "透明度（当前 73%）",
+            OpacityDialog.FormatMenuText(0.73));
 
         AppSettings settings = AppSettings.CreateDefault();
         settings.Opacity = 0.10;

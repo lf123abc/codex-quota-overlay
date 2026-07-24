@@ -95,5 +95,12 @@ namespace CodexQuotaOverlay
             int normalized = Math.Max(0, Math.Min(100, percent));
             return normalized / 100.0;
         }
+
+        internal static string FormatMenuText(double opacity)
+        {
+            return string.Format(
+                "透明度（当前 {0}%）",
+                ToPercent(opacity));
+        }
     }
 }
