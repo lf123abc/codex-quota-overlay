@@ -4,7 +4,7 @@ Base release: CodexQuotaOverlay 1.1.5
 Interface: 144x136 compact layered white card; 344x344 hover details
 Visual refresh: softer surfaces, grouped quota/details, rounded plan/status pills and action buttons
 Window movement: managed drag gestures across compact content and expanded header/account surfaces
-Opacity: 70/85/94/100 presets plus custom 50-100 percent in 1 percent steps
+Opacity: 70/85/94/100 presets plus custom 0-100 percent in 1 percent steps
 Alerts: 70,50,20,10,3 default; once per reset window; legacy default migration
 Quota colors: six accessible labeled bands from healthy green to emergency dark red
 Quota: weekly window only
@@ -18,5 +18,5 @@ Tests: 60 core tests plus isolated installer/uninstaller integration
 Executable: CodexQuotaOverlay.exe
 Executable size: 82944 bytes
 Executable version: 1.1.6.0
-Executable SHA256: ECDA3219CDBC3E382867CF8765A896BDDDF0157A1A891EE0A7392E1E173E22F8
+Executable SHA256: 9046AF787DE53DF5E7A60638DA8C7BD01E5A4A1D10D09C5B4DCD1B629548CF73
 Code signing: Not signed

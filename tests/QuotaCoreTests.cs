@@ -34,7 +34,7 @@ internal static class QuotaCoreTests
         Run("alert tracker collapses multi-level drops to the most severe alert", AlertTrackerCollapsesMultiLevelDrops);
         Run("Codex process path matching is conservative", CodexProcessPathMatchingIsConservative);
         Run("threshold input validates and sorts values", ThresholdInputValidatesAndSortsValues);
-        Run("custom opacity accepts each whole percent from 50 to 100", CustomOpacityAcceptsWholePercentRange);
+        Run("custom opacity accepts each whole percent from 0 to 100", CustomOpacityAcceptsWholePercentRange);
         Run("session watcher reports writes within two seconds", SessionWatcherReportsWritesPromptly);
         Run("session watcher refreshes while a log is still streaming", SessionWatcherRefreshesDuringContinuousWrites);
         Run("white theme palette keeps text readable", WhiteThemePaletteKeepsTextReadable);
@@ -478,11 +478,18 @@ internal static class QuotaCoreTests
     private static void CustomOpacityAcceptsWholePercentRange()
     {
         Assert.Equal(73, OpacityDialog.ToPercent(0.73));
-        Assert.Equal(50, OpacityDialog.ToPercent(0.10));
+        Assert.Equal(10, OpacityDialog.ToPercent(0.10));
+        Assert.Equal(0, OpacityDialog.ToPercent(-0.50));
         Assert.Equal(100, OpacityDialog.ToPercent(1.50));
         Assert.Equal(0.73, OpacityDialog.FromPercent(73), 0.001);
-        Assert.Equal(0.50, OpacityDialog.FromPercent(10), 0.001);
+        Assert.Equal(0.10, OpacityDialog.FromPercent(10), 0.001);
+        Assert.Equal(0.00, OpacityDialog.FromPercent(-50), 0.001);
         Assert.Equal(1.00, OpacityDialog.FromPercent(150), 0.001);
+
+        AppSettings settings = AppSettings.CreateDefault();
+        settings.Opacity = 0.10;
+        settings.Normalize();
+        Assert.Equal(0.10, settings.Opacity, 0.001);
     }
 
     private static void SessionWatcherReportsWritesPromptly()

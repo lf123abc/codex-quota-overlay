@@ -25,13 +25,13 @@ namespace CodexQuotaOverlay
                 AutoSize = false,
                 Location = new Point(16, 16),
                 Size = new Size(268, 22),
-                Text = "选择悬浮块的不透明度（50%–100%）。"
+                Text = "选择悬浮块的不透明度（0%–100%）。"
             };
             _percent = new NumericUpDown
             {
                 AccessibleName = "悬浮块不透明度百分比",
                 Location = new Point(16, 48),
-                Minimum = 50,
+                Minimum = 0,
                 Maximum = 100,
                 Increment = 1,
                 DecimalPlaces = 0,
@@ -87,12 +87,12 @@ namespace CodexQuotaOverlay
             double percent = Math.Round(
                 opacity * 100.0,
                 MidpointRounding.AwayFromZero);
-            return Math.Max(50, Math.Min(100, (int)percent));
+            return Math.Max(0, Math.Min(100, (int)percent));
         }
 
         internal static double FromPercent(int percent)
         {
-            int normalized = Math.Max(50, Math.Min(100, percent));
+            int normalized = Math.Max(0, Math.Min(100, percent));
             return normalized / 100.0;
         }
     }

@@ -38,7 +38,7 @@ namespace CodexQuotaOverlay
         public void Normalize()
         {
             int loadedSettingsVersion = SettingsVersion;
-            Opacity = Math.Max(0.5, Math.Min(1.0, Opacity));
+            Opacity = Math.Max(0.0, Math.Min(1.0, Opacity));
             IEnumerable<int> thresholds = AlertThresholds ?? new int[0];
             AlertThresholds = thresholds
                 .Where(value => value >= 1 && value <= 99)
