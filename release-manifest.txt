@@ -1,9 +1,11 @@
-CodexQuotaOverlay 1.1.4
+CodexQuotaOverlay 1.1.5
 Built: 2026-07-24
-Base release: CodexQuotaOverlay 1.1.3
+Base release: CodexQuotaOverlay 1.1.4
 Interface: 144x136 compact layered white card; 344x344 hover details
 Visual refresh: softer surfaces, grouped quota/details, rounded plan/status pills and action buttons
 Window movement: managed drag gestures across compact content and expanded header/account surfaces
+Alerts: 70,50,20,10,3 default; once per reset window; legacy default migration
+Quota colors: six accessible labeled bands from healthy green to emergency dark red
 Quota: weekly window only
 Details: full account, sentence-case English, and available reset count
 Data source: signed ChatGPT Codex runtime; app-server account/read and account/rateLimits/read
@@ -11,9 +13,9 @@ Refresh: account-first transaction, server notification, and real-time 60-second
 Timeout recovery: reject expired responses after 15 seconds; reconnect after 10 seconds
 Account safety: clear previous quota before accepting a switched account; ignore old connections
 Install: preserves the 1.1.1 current-user startup model
-Tests: 53 core tests plus isolated installer/uninstaller integration
+Tests: 59 core tests plus isolated installer/uninstaller integration
 Executable: CodexQuotaOverlay.exe
-Executable size: 79360 bytes
-Executable version: 1.1.4.0
-Executable SHA256: 6C2DB7F61DA09244401AFDE57052BC1EEBC7F6CC15D45318E143CCB6F5F5D261
+Executable size: 80896 bytes
+Executable version: 1.1.5.0
+Executable SHA256: 49CC4956B625AF613E4DD0106C4DD2EA725ABA511DE3A23CC52CF1FE0F4FA4B2
 Code signing: Not signed

@@ -752,14 +752,14 @@ internal static class QuotaCoreTests
 
     private static void AppServerRequestsFollowHandshake()
     {
-        string initialize = AppServerProtocol.CreateInitializeRequest(1, "1.1.4");
+        string initialize = AppServerProtocol.CreateInitializeRequest(1, "1.1.5");
         string initialized = AppServerProtocol.CreateInitializedNotification();
         string account = AppServerProtocol.CreateAccountReadRequest(2);
         string limits = AppServerProtocol.CreateRateLimitsReadRequest(3);
 
         Assert.True(initialize.Contains("\"method\":\"initialize\""));
         Assert.True(initialize.Contains("\"name\":\"codex_quota_overlay\""));
-        Assert.True(initialize.Contains("\"version\":\"1.1.4\""));
+        Assert.True(initialize.Contains("\"version\":\"1.1.5\""));
         Assert.True(initialized.Contains("\"method\":\"initialized\""));
         Assert.True(account.Contains("\"method\":\"account/read\""));
         Assert.True(account.Contains("\"refreshToken\":false"));
