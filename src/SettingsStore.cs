@@ -9,6 +9,9 @@ namespace CodexQuotaOverlay
 {
     internal sealed class AppSettings
     {
+        public const int CurrentSettingsVersion = 2;
+
+        public int SettingsVersion { get; set; }
         public double Opacity { get; set; }
         public bool LockPosition { get; set; }
         public int[] AlertThresholds { get; set; }
@@ -21,9 +24,10 @@ namespace CodexQuotaOverlay
         {
             return new AppSettings
             {
+                SettingsVersion = CurrentSettingsVersion,
                 Opacity = 0.94,
                 LockPosition = false,
-                AlertThresholds = new[] { 20, 10, 5 },
+                AlertThresholds = CreateDefaultAlertThresholds(),
                 X = 0,
                 Y = 0,
                 HasSavedPosition = false,
@@ -33,6 +37,7 @@ namespace CodexQuotaOverlay
 
         public void Normalize()
         {
+            int loadedSettingsVersion = SettingsVersion;
             Opacity = Math.Max(0.5, Math.Min(1.0, Opacity));
             IEnumerable<int> thresholds = AlertThresholds ?? new int[0];
             AlertThresholds = thresholds
@@ -41,7 +46,21 @@ namespace CodexQuotaOverlay
                 .OrderByDescending(value => value)
                 .ToArray();
             if (AlertThresholds.Length == 0)
-                AlertThresholds = new[] { 20, 10, 5 };
+            {
+                AlertThresholds = CreateDefaultAlertThresholds();
+            }
+            else if (loadedSettingsVersion < CurrentSettingsVersion &&
+                AlertThresholds.SequenceEqual(new[] { 20, 10, 5 }))
+            {
+                AlertThresholds = CreateDefaultAlertThresholds();
+            }
+
+            SettingsVersion = CurrentSettingsVersion;
+        }
+
+        private static int[] CreateDefaultAlertThresholds()
+        {
+            return new[] { 70, 50, 20, 10, 3 };
         }
     }
 

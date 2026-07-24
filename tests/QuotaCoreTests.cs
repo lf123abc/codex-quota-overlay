@@ -23,9 +23,13 @@ internal static class QuotaCoreTests
         Run("scanner ignores partial trailing writes", ScannerIgnoresPartialTrailingWrite);
         Run("scanner releases session files", ScannerReleasesFiles);
         Run("settings round trip without external dependencies", SettingsRoundTrip);
+        Run("settings default to the five quota alert levels", SettingsUseFiveAlertLevelsByDefault);
+        Run("settings migrate the legacy default alert levels", SettingsMigrateLegacyDefaultThresholds);
+        Run("settings preserve legacy custom alert levels", SettingsPreserveLegacyCustomThresholds);
         Run("settings can live beside the installed executable", SettingsPathUsesInstallDirectory);
         Run("presentation labels stale and expired data honestly", PresentationLabelsDataState);
         Run("alert tracker notifies once per reset window", AlertTrackerNotifiesOnce);
+        Run("alert tracker collapses multi-level drops to the most severe alert", AlertTrackerCollapsesMultiLevelDrops);
         Run("Codex process path matching is conservative", CodexProcessPathMatchingIsConservative);
         Run("threshold input validates and sorts values", ThresholdInputValidatesAndSortsValues);
         Run("session watcher reports writes within two seconds", SessionWatcherReportsWritesPromptly);
@@ -252,9 +256,73 @@ internal static class QuotaCoreTests
 
             Assert.Equal(0.72, loaded.Opacity, 0.001);
             Assert.True(loaded.LockPosition);
+            Assert.Equal(2, loaded.SettingsVersion);
             Assert.Equal(25, loaded.AlertThresholds[0]);
             Assert.Equal(120, loaded.X);
             Assert.Equal(240, loaded.Y);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    private static void SettingsUseFiveAlertLevelsByDefault()
+    {
+        AppSettings settings = AppSettings.CreateDefault();
+
+        Assert.Equal(2, settings.SettingsVersion);
+        Assert.Equal(5, settings.AlertThresholds.Length);
+        Assert.Equal(70, settings.AlertThresholds[0]);
+        Assert.Equal(50, settings.AlertThresholds[1]);
+        Assert.Equal(20, settings.AlertThresholds[2]);
+        Assert.Equal(10, settings.AlertThresholds[3]);
+        Assert.Equal(3, settings.AlertThresholds[4]);
+    }
+
+    private static void SettingsMigrateLegacyDefaultThresholds()
+    {
+        string root = CreateTempDirectory();
+        try
+        {
+            string path = Path.Combine(root, "settings.json");
+            File.WriteAllText(
+                path,
+                "{\"Opacity\":0.94,\"AlertThresholds\":[20,10,5]}");
+
+            AppSettings settings = SettingsStore.Load(path);
+
+            Assert.Equal(2, settings.SettingsVersion);
+            Assert.Equal(5, settings.AlertThresholds.Length);
+            Assert.Equal(70, settings.AlertThresholds[0]);
+            Assert.Equal(50, settings.AlertThresholds[1]);
+            Assert.Equal(20, settings.AlertThresholds[2]);
+            Assert.Equal(10, settings.AlertThresholds[3]);
+            Assert.Equal(3, settings.AlertThresholds[4]);
+        }
+        finally
+        {
+            Directory.Delete(root, true);
+        }
+    }
+
+    private static void SettingsPreserveLegacyCustomThresholds()
+    {
+        string root = CreateTempDirectory();
+        try
+        {
+            string path = Path.Combine(root, "settings.json");
+            File.WriteAllText(
+                path,
+                "{\"Opacity\":0.94,\"AlertThresholds\":[60,25,8]}");
+
+            AppSettings settings = SettingsStore.Load(path);
+
+            Assert.Equal(2, settings.SettingsVersion);
+            Assert.Equal(3, settings.AlertThresholds.Length);
+            Assert.Equal(60, settings.AlertThresholds[0]);
+            Assert.Equal(25, settings.AlertThresholds[1]);
+            Assert.Equal(8, settings.AlertThresholds[2]);
         }
         finally
         {
@@ -291,15 +359,27 @@ internal static class QuotaCoreTests
 
     private static void AlertTrackerNotifiesOnce()
     {
-        AlertTracker tracker = new AlertTracker(new[] { 20, 10, 5 });
+        AlertTracker tracker = new AlertTracker(new[] { 70, 50, 20, 10, 3 });
         DateTimeOffset reset = DateTimeOffset.Parse("2026-07-29T00:00:00Z");
 
-        Assert.Equal(20, tracker.GetNewThreshold(18.0, reset));
-        Assert.Equal(0, tracker.GetNewThreshold(17.0, reset));
-        Assert.Equal(10, tracker.GetNewThreshold(9.0, reset));
-        Assert.Equal(5, tracker.GetNewThreshold(4.0, reset));
-        Assert.Equal(0, tracker.GetNewThreshold(3.0, reset));
-        Assert.Equal(20, tracker.GetNewThreshold(18.0, reset.AddDays(7)));
+        Assert.Equal(70, tracker.GetNewThreshold(70.0, reset));
+        Assert.Equal(0, tracker.GetNewThreshold(65.0, reset));
+        Assert.Equal(50, tracker.GetNewThreshold(50.0, reset));
+        Assert.Equal(20, tracker.GetNewThreshold(20.0, reset));
+        Assert.Equal(10, tracker.GetNewThreshold(10.0, reset));
+        Assert.Equal(3, tracker.GetNewThreshold(3.0, reset));
+        Assert.Equal(0, tracker.GetNewThreshold(2.0, reset));
+        Assert.Equal(70, tracker.GetNewThreshold(70.0, reset.AddDays(7)));
+    }
+
+    private static void AlertTrackerCollapsesMultiLevelDrops()
+    {
+        AlertTracker tracker = new AlertTracker(new[] { 70, 50, 20, 10, 3 });
+        DateTimeOffset reset = DateTimeOffset.Parse("2026-07-29T00:00:00Z");
+
+        Assert.Equal(3, tracker.GetNewThreshold(2.0, reset));
+        Assert.Equal(0, tracker.GetNewThreshold(69.0, reset));
+        Assert.Equal(0, tracker.GetNewThreshold(2.0, reset));
     }
 
     private static void CodexProcessPathMatchingIsConservative()
