@@ -360,38 +360,20 @@ namespace CodexQuotaOverlay
             _detailStatus.Text = model.StatusText;
             _detailProgress.Value = model.Percent;
 
-            string badge;
-            Color accent;
-            switch (model.Severity)
-            {
-                case QuotaSeverity.Critical:
-                    badge = "额度紧张";
-                    accent = OverlayPalette.Critical;
-                    break;
-                case QuotaSeverity.Warning:
-                    badge = "注意额度";
-                    accent = OverlayPalette.Warning;
-                    break;
-                case QuotaSeverity.Healthy:
-                    badge = "额度充足";
-                    accent = OverlayPalette.Healthy;
-                    break;
-                default:
-                    badge = "等待数据";
-                    accent = OverlayPalette.Neutral;
-                    break;
-            }
+            QuotaVisualStyle visualStyle =
+                QuotaVisualStyles.Resolve(model.Severity);
+            Color accent = visualStyle.Accent;
 
-            _compactBadge.Text = badge == "额度充足" ? "充足" :
-                badge == "注意额度" ? "注意" :
-                badge == "额度紧张" ? "紧张" : "等待";
+            _compactHeadline.ForeColor = accent;
+            _detailHeadline.ForeColor = accent;
+            _compactBadge.Text = visualStyle.CompactText;
             _compactBadge.ForeColor = accent;
             _compactBadge.BackColor = Blend(
                 OverlayPalette.Surface,
                 accent,
                 0.10);
             _compactProgress.FillColor = accent;
-            _detailBadge.Text = badge;
+            _detailBadge.Text = visualStyle.DetailText;
             _detailBadge.ForeColor = accent;
             _detailBadge.BackColor = Blend(
                 OverlayPalette.Surface,

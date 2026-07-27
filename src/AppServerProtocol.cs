@@ -41,7 +41,7 @@ namespace CodexQuotaOverlay
                 CultureInfo.InvariantCulture,
                 "{{\"method\":\"initialize\",\"id\":{0},\"params\":{{\"clientInfo\":{{\"name\":\"codex_quota_overlay\",\"title\":\"Codex Quota Overlay\",\"version\":\"{1}\"}}}}}}",
                 id,
-                EscapeJson(version ?? "1.1.4"));
+                EscapeJson(version ?? "1.1.6"));
         }
 
         public static string CreateInitializedNotification()

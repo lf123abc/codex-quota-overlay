@@ -23,6 +23,7 @@ $sources = @(
     (Join-Path $projectRoot "src\PeriodicRefreshSchedule.cs"),
     (Join-Path $projectRoot "src\ProcessDetector.cs"),
     (Join-Path $projectRoot "src\ThresholdDialog.cs"),
+    (Join-Path $projectRoot "src\OpacityDialog.cs"),
     (Join-Path $projectRoot "src\AppServerProtocol.cs"),
     (Join-Path $projectRoot "src\BoundedJsonLineReader.cs"),
     (Join-Path $projectRoot "src\CodexExecutableLocator.cs"),

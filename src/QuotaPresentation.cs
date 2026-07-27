@@ -10,8 +10,11 @@ namespace CodexQuotaOverlay
     {
         Neutral,
         Healthy,
+        Good,
+        Moderate,
         Warning,
-        Critical
+        Critical,
+        Emergency
     }
 
     internal sealed class QuotaDisplayModel
@@ -156,12 +159,23 @@ namespace CodexQuotaOverlay
                     ? "—"
                     : window.ResetsAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm"),
                 ResetCreditsText = FormatResetCredits(snapshot),
-                Severity = remaining < 10
-                    ? QuotaSeverity.Critical
-                    : remaining <= 20
-                        ? QuotaSeverity.Warning
-                        : QuotaSeverity.Healthy
+                Severity = GetSeverity(remaining)
             };
+        }
+
+        private static QuotaSeverity GetSeverity(double remaining)
+        {
+            if (remaining <= 3)
+                return QuotaSeverity.Emergency;
+            if (remaining <= 10)
+                return QuotaSeverity.Critical;
+            if (remaining <= 20)
+                return QuotaSeverity.Warning;
+            if (remaining <= 50)
+                return QuotaSeverity.Moderate;
+            if (remaining <= 70)
+                return QuotaSeverity.Good;
+            return QuotaSeverity.Healthy;
         }
 
         private static QuotaDisplayModel CreateInterfaceState(
